@@ -1,7 +1,7 @@
 {
   "name": "steptrack",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "description": "StepTrack — personal activity tracker built with Vite and Capacitor",
   "engines": {
@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
+    "typescript": "^5.9.3",
     "vite": "^7.0.0"
   }
 }
