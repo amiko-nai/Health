@@ -1,4 +1,4 @@
-name: Build StepTrack Android APK
+name: Build Health Android APK
 
 on:
   workflow_dispatch:
@@ -44,14 +44,52 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Install Capacitor Assets generator
+        run: npm install --no-save --no-audit --no-fund @capacitor/assets
+
       - name: Build web assets
         run: npm run build
+
+      - name: Check icon source dimensions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+
+          icon = Path("assets/icon.png")
+          if not icon.is_file():
+              raise SystemExit("ERROR: assets/icon.png was not found in the repository root.")
+
+          with icon.open("rb") as file:
+              header = file.read(24)
+
+          if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+              raise SystemExit("ERROR: assets/icon.png is not a valid PNG file.")
+
+          width, height = struct.unpack(">II", header[16:24])
+          print(f"Icon source dimensions: {width} x {height}")
+          if width < 1024 or height < 1024:
+              raise SystemExit("ERROR: the source icon must be at least 1024 x 1024 pixels.")
+          PY
 
       - name: Add Android platform
         run: npx cap add android
 
       - name: Sync Capacitor project
         run: npx cap sync android
+
+      - name: Generate Android launcher icons
+        run: npx @capacitor/assets generate --android --assetPath assets
+
+      - name: Verify generated Android launcher icons
+        run: |
+          if ! find android/app/src/main/res -type f -name 'ic_launcher.png' | grep -q .; then
+            echo "ERROR: Android launcher icon resources were not generated."
+            find android/app/src/main/res -maxdepth 3 -type f | sort | head -100
+            exit 1
+          fi
+          echo "Generated launcher icon resources:"
+          find android/app/src/main/res -type f -name 'ic_launcher.png' | sort
 
       - name: Build debug APK
         working-directory: android
@@ -60,7 +98,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: StepTrack-debug-APK
+          name: Health-debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
