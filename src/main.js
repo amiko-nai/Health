@@ -14,6 +14,7 @@ const state = {
   modal: null,
   menuOpen: false,
   selectedDate: today,
+  calendarMonth: today.slice(0, 7),
   historyMonth: today.slice(0, 7),
   data: loadData(),
   toastTimer: null
@@ -132,6 +133,7 @@ function distributeHourlySteps(total, random, profile, sessionStartHour = null) 
     return value * (0.82 + random() * 0.36);
   });
 
+  // Give an optional sample session a matching, broader activity bump in the hourly chart.
   if (Number.isInteger(sessionStartHour)) {
     for (let hour = Math.max(6, sessionStartHour - 1); hour <= Math.min(22, sessionStartHour + 2); hour += 1) {
       const distance = (hour - (sessionStartHour + 0.6)) / 0.9;
@@ -139,6 +141,7 @@ function distributeHourlySteps(total, random, profile, sessionStartHour = null) 
     }
   }
 
+  // Add a few short, irregular activity bouts at different times of day.
   const boutCount = 2 + Math.floor(random() * 5);
   for (let bout = 0; bout < boutCount; bout += 1) {
     const center = 6 + Math.floor(random() * 16);
@@ -170,6 +173,8 @@ function getDemoDay(date) {
   const random = seededRandom(hashSeed(`${date}-steptrack-demo-v2`));
   const profile = pickDemoProfile(random, weekend);
 
+  // A deliberately varied synthetic dataset for UI/calendar testing only.
+  // It is not tailored to any person's schedule or an external step target.
   const center = weekend ? 7000 : 7900;
   const normalLike = Array.from({ length: 6 }, () => random()).reduce((sum, value) => sum + value, 0) - 3;
   const dayVariation = normalLike * (weekend ? 3300 : 3000);
@@ -201,6 +206,8 @@ function getCurrentStepsForDate(date) {
 }
 
 function getDeviceStepsForDate(_date) {
+  // Native Health Connect integration will be added in the Android phase.
+  // The PWA does not present browser estimates as device-recorded step data.
   return null;
 }
 
@@ -354,7 +361,7 @@ function renderHome() {
   return `
     <section class="date-switcher" aria-label="Выбор даты">
       <button class="date-arrow" type="button" data-action="previous-day" aria-label="Предыдущий день">${icon('left', 25)}</button>
-      <button class="date-pill" type="button" data-action="go-today">${escapeHTML(dateText)}</button>
+      <button class="date-pill" type="button" data-action="open-date-picker">${escapeHTML(dateText)}</button>
       <button class="date-arrow" type="button" data-action="next-day" aria-label="Следующий день" ${selected >= today ? 'disabled' : ''}>${icon('right', 25)}</button>
     </section>
 
@@ -406,6 +413,7 @@ function renderHome() {
         </div>
       </div>
     </section>
+
   `;
 }
 
@@ -435,7 +443,7 @@ function renderEntryRow(entry) {
     <article class="entry-row">
       <div class="entry-icon ${isSteps ? 'manual-icon' : 'exercise-icon'}">${icon(isSteps ? 'foot' : 'dumbbell', 19)}</div>
       <div class="entry-body"><strong>${escapeHTML(title)}</strong><span>${escapeHTML(value)}${timestamp ? ` · ${escapeHTML(timestamp)}` : ''}</span>${note}</div>
-      <span class="entry-source">${isSteps ? 'Запись' : 'Запись'}</span>
+      <span class="entry-source">${isSteps ? 'Вручную' : 'Запись'}</span>
       ${isDemo ? '' : `<button class="entry-delete" type="button" data-action="delete-entry" data-id="${escapeHTML(entry.id)}" data-kind="${entry.kind}" aria-label="Удалить запись">${icon('trash', 16)}</button>`}
     </article>
   `;
@@ -490,7 +498,7 @@ function renderStats() {
   return `
     <section class="page-heading"><p class="eyebrow">ОБЗОР</p><h1>Статистика</h1><p>Сводка дневника активности за последние семь дней.</p></section>
     <div class="stats-overview">
-      <article class="stat-tile"><span>Шаги за 7 дней</span><strong>${formatNumber(sumSteps)}</strong><small>${state.data.demoEnabled ? 'по данным активности' : 'по записям дневника'}</small></article>
+      <article class="stat-tile"><span>Шаги за 7 дней</span><strong>${formatNumber(sumSteps)}</strong><small>по записям дневника</small></article>
       <article class="stat-tile"><span>Время занятий</span><strong>${formatNumber(sumMinutes)} <em>мин</em></strong><small>за последние 7 дней</small></article>
     </div>
     <section class="chart-card">
@@ -505,7 +513,7 @@ function renderStats() {
         ${lastDays.map((day) => `<div class="bar-column"><span class="bar-value">${day.minutes || ''}</span><div class="bar-track"><div class="bar-fill exercise-fill" style="height:${day.minutes ? Math.max(5, (day.minutes / maxMinutes) * 100) : 0}%"></div></div><span class="bar-label">${escapeHTML(day.label)}</span></div>`).join('')}
       </div>
     </section>
-    ${state.data.demoEnabled ? `<section class="chart-card annual-demo-card"><div class="section-heading"><div><h2>Активность за ${DEMO_YEAR} год</h2><span class="section-subtle">месячная сводка</span></div></div><div class="annual-bars">${monthly.map((month) => `<div class="annual-bar-column"><span class="annual-bar-track"><i style="height:${month.total ? Math.max(3, month.total / maxMonth * 100) : 0}%"></i></span><span>${escapeHTML(month.label)}</span></div>`).join('')}</div><div class="annual-demo-total"><span>Всего за период</span><strong>${formatNumber(monthly.reduce((sum, month) => sum + month.total, 0))}</strong></div></section>` : ''}
+    ${state.data.demoEnabled ? `<section class="chart-card annual-demo-card"><div class="section-heading"><div><h2>Активность за ${DEMO_YEAR} год</h2><span class="section-subtle">Помесячная сводка</span></div></div><div class="annual-bars">${monthly.map((month) => `<div class="annual-bar-column"><span class="annual-bar-track"><i style="height:${month.total ? Math.max(3, month.total / maxMonth * 100) : 0}%"></i></span><span>${escapeHTML(month.label)}</span></div>`).join('')}</div><div class="annual-demo-total"><span>Всего за период</span><strong>${formatNumber(monthly.reduce((sum, month) => sum + month.total, 0))}</strong></div></section>` : ''}
     <div class="info-panel">${icon('info', 19)}<span>Данные на этом экране собраны из записей дневника. Автоматическое чтение шагов через Health Connect будет добавлено в Android-версии.</span></div>
   `;
 }
@@ -521,7 +529,7 @@ function renderSettings() {
       <div class="settings-row"><div class="settings-icon">${icon('heart', 20)}</div><div class="settings-text"><strong>Health Connect</strong><span>${isNative ? 'Нативное подключение запланировано следующим этапом' : 'Будет доступен после сборки Android-версии'}</span></div><span class="pending-pill">Не подключён</span></div>
       <div class="settings-row"><div class="settings-icon">${icon('shield', 20)}</div><div class="settings-text"><strong>Хранение данных</strong><span>Локально на этом устройстве · ${count} записей</span></div><span class="status-pill">Локально</span></div>
       <div class="settings-row"><div class="settings-icon">${icon('target', 20)}</div><div class="settings-text"><strong>Дневная цель</strong><span>${formatNumber(state.data.goal)} шагов · можно изменить</span></div><button class="small-outline-button" type="button" data-action="set-goal">Изменить</button></div>
-      <div class="settings-row demo-setting-row"><div class="settings-icon">${icon('chart', 20)}</div><div class="settings-text"><strong>Дополнительная активность</strong><span>Годовой набор данных для календаря и графиков</span></div><button class="small-outline-button ${state.data.demoEnabled ? 'demo-active-button' : ''}" type="button" data-action="toggle-demo">${state.data.demoEnabled ? 'Выключить' : 'Включить'}</button></div>
+      <div class="settings-row demo-setting-row"><div class="settings-icon">${icon('chart', 20)}</div><div class="settings-text"><strong>Дополнительные данные</strong><span>Годовой набор активности для календаря и графиков</span></div><button class="small-outline-button ${state.data.demoEnabled ? 'demo-active-button' : ''}" type="button" data-action="toggle-demo">${state.data.demoEnabled ? 'Выключить' : 'Включить'}</button></div>
     </section>
     <div class="info-panel settings-note">${icon('info', 19)}<span>Цель — настраиваемый ориентир, а не медицинская рекомендация. При ограничениях по здоровью ориентируйся на согласованную с врачом нагрузку и не пытайся достигать цели через боль. Дистанция и калории на главном экране являются приблизительными оценками.</span></div>
     <section class="section-block settings-actions">
@@ -529,7 +537,7 @@ function renderSettings() {
       <button class="action-row" type="button" data-action="export-csv"><span class="action-row-icon">${icon('download', 19)}</span><span><strong>Экспортировать CSV</strong><small>Сохранить записи в таблицу</small></span>${icon('chevron', 18)}</button>
       <button class="action-row danger-action" type="button" data-action="clear-data"><span class="action-row-icon">${icon('trash', 19)}</span><span><strong>Удалить все записи</strong><small>Это действие нельзя отменить</small></span>${icon('chevron', 18)}</button>
     </section>
-    <div class="about-card"><div class="about-mark">ST</div><div><strong>StepTrack · 0.5.1</strong><span>Самостоятельный дневник активности.</span></div></div>
+    <div class="about-card"><div class="about-mark">ST</div><div><strong>StepTrack · 0.5.4</strong><span>Самостоятельный дневник активности.</span></div></div>
   `;
 }
 
@@ -549,11 +557,128 @@ function renderOverflowMenu() {
     </div>`);
 }
 
+function getCalendarBounds() {
+  const minDate = state.data.demoEnabled ? DEMO_START_DATE : '2000-01-01';
+  return {
+    minDate,
+    minMonth: minDate.slice(0, 7),
+    maxMonth: today.slice(0, 7)
+  };
+}
+
+function renderDatePicker() {
+  const root = document.querySelector('#modal-root');
+  if (!root) return;
+
+  const [year, month] = state.calendarMonth.split('-').map(Number);
+  const firstDay = new Date(year, month - 1, 1);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const mondayOffset = (firstDay.getDay() + 6) % 7;
+  const { minDate, minMonth, maxMonth } = getCalendarBounds();
+  const monthTitle = capitalize(new Intl.DateTimeFormat('ru-RU', {
+    month: 'long',
+    year: 'numeric'
+  }).format(firstDay));
+
+  const cells = [];
+  for (let blank = 0; blank < mondayOffset; blank += 1) {
+    cells.push('<span class="calendar-empty" aria-hidden="true"></span>');
+  }
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const value = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const isSelected = value === state.selectedDate;
+    const isToday = value === today;
+    const isDisabled = value > today || value < minDate;
+    const daySteps = isDisabled ? 0 : getCurrentStepsForDate(value);
+    const hasGoal = daySteps >= 10000;
+    const classes = [
+      'calendar-day',
+      isSelected ? 'is-selected' : '',
+      isToday ? 'is-today' : '',
+      hasGoal ? 'has-10000' : ''
+    ].filter(Boolean).join(' ');
+    const accessibleSteps = hasGoal ? `, ${formatNumber(daySteps)} шагов, цель 10 000 достигнута` : '';
+
+    cells.push(`
+      <button
+        class="${classes}"
+        type="button"
+        data-action="select-calendar-date"
+        data-date="${value}"
+        aria-label="${day} ${monthTitle}${accessibleSteps}"
+        aria-pressed="${isSelected}"
+        ${isDisabled ? 'disabled' : ''}
+      ><span class="calendar-day-number">${day}</span></button>
+    `);
+  }
+
+  const canGoPrevious = state.calendarMonth > minMonth;
+  const canGoNext = state.calendarMonth < maxMonth;
+  const selectedLabel = formatDate(state.selectedDate, {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  });
+
+  root.innerHTML = `
+    <div class="modal-backdrop calendar-backdrop" data-action="close-modal">
+      <section class="modal-sheet calendar-sheet" data-action="calendar-panel" role="dialog" aria-modal="true" aria-labelledby="calendar-title">
+        <div class="modal-handle"></div>
+        <div class="calendar-heading">
+          <div>
+            <p class="eyebrow">КАЛЕНДАРЬ</p>
+            <h2 id="calendar-title">Выберите дату</h2>
+          </div>
+          <button class="icon-button" type="button" data-action="close-modal" aria-label="Закрыть">${icon('close', 20)}</button>
+        </div>
+        <div class="calendar-month-nav">
+          <button class="calendar-month-arrow" type="button" data-action="calendar-previous-month" aria-label="Предыдущий месяц" ${canGoPrevious ? '' : 'disabled'}>${icon('left', 21)}</button>
+          <strong>${escapeHTML(monthTitle)}</strong>
+          <button class="calendar-month-arrow" type="button" data-action="calendar-next-month" aria-label="Следующий месяц" ${canGoNext ? '' : 'disabled'}>${icon('right', 21)}</button>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
+        </div>
+        <div class="calendar-grid" role="group" aria-label="Дни месяца">${cells.join('')}</div>
+        <div class="calendar-legend">
+          <span class="calendar-legend-item"><i class="calendar-legend-dot"></i><span>10 000 шагов и больше</span></span>
+        </div>
+        <div class="calendar-footer">
+          <span class="calendar-selected-label">${escapeHTML(capitalize(selectedLabel))}</span>
+          <button class="calendar-today-button" type="button" data-action="calendar-go-today">Сегодня</button>
+        </div>
+      </section>
+    </div>`;
+}
+
+function shiftCalendarMonth(offset) {
+  const [year, month] = state.calendarMonth.split('-').map(Number);
+  const next = new Date(year, month - 1 + offset, 1);
+  const key = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+  const { minMonth, maxMonth } = getCalendarBounds();
+  if (key < minMonth || key > maxMonth) return;
+  state.calendarMonth = key;
+  renderDatePicker();
+}
+
+function selectCalendarDate(value) {
+  const { minDate } = getCalendarBounds();
+  if (!value || value < minDate || value > today) return;
+  state.selectedDate = value;
+  state.calendarMonth = value.slice(0, 7);
+  closeModal();
+  renderScreen();
+}
+
 function openModal(kind) {
   state.modal = kind;
   state.menuOpen = false;
   document.querySelector('.overflow-menu')?.remove();
   const root = document.querySelector('#modal-root');
+  if (kind === 'date') {
+    state.calendarMonth = state.selectedDate.slice(0, 7);
+    renderDatePicker();
+    return;
+  }
   if (kind === 'steps') {
     const selected = state.selectedDate > today ? today : state.selectedDate;
     const nowTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
@@ -703,7 +828,7 @@ function toggleDemoMode() {
   state.historyMonth = today.slice(0, 7);
   saveData();
   renderScreen();
-  showToast(state.data.demoEnabled ? 'Набор активности включён.' : 'Возвращён личный дневник.');
+  showToast(state.data.demoEnabled ? 'Набор активности включён.' : 'Личный дневник восстановлен.');
 }
 
 function shiftHistoryMonth(offset) {
@@ -756,7 +881,10 @@ function escapeHTML(value) {
 }
 
 document.addEventListener('click', (event) => {
-  const actionButton = event.target.closest('[data-action]');
+  let actionButton = event.target.closest('[data-action]');
+  if (actionButton?.classList.contains('modal-backdrop') && event.target !== actionButton) {
+    actionButton = null;
+  }
   const tabButton = event.target.closest('[data-tab]');
 
   if (tabButton) {
@@ -778,6 +906,11 @@ document.addEventListener('click', (event) => {
   if (action === 'add-steps') openModal('steps');
   if (action === 'add-exercise') openModal('exercise');
   if (action === 'set-goal') openModal('goal');
+  if (action === 'open-date-picker') openModal('date');
+  if (action === 'calendar-previous-month') shiftCalendarMonth(-1);
+  if (action === 'calendar-next-month') shiftCalendarMonth(1);
+  if (action === 'select-calendar-date') selectCalendarDate(actionButton.dataset.date);
+  if (action === 'calendar-go-today') selectCalendarDate(today);
   if (action === 'close-modal') closeModal();
   if (action === 'open-history') { state.tab = 'history'; state.menuOpen = false; renderScreen(); }
   if (action === 'open-stats') { state.tab = 'stats'; state.menuOpen = false; renderScreen(); }
@@ -819,6 +952,7 @@ if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
       navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('Service worker не зарегистрирован:', error));
       return;
     }
+    // Avoid stale service-worker caches while developing on localhost.
     try {
       const registration = await navigator.serviceWorker.getRegistration();
       if (registration) await registration.unregister();
