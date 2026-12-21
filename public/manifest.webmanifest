@@ -1,6 +1,6 @@
 {
-  "name": "StepTrack",
-  "short_name": "StepTrack",
+ "name": "Health",
+"short_name": "Health",
   "description": "Дневник физической активности",
   "start_url": "./",
   "scope": "./",
