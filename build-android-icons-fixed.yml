@@ -1,0 +1,94 @@
+name: Build Health Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Install Capacitor Assets
+        run: npm install --no-save --no-audit --no-fund @capacitor/assets
+
+      - name: Verify source app icon
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          icon = Path('assets/icon.png')
+          if not icon.is_file():
+              raise SystemExit('ERROR: assets/icon.png is missing from the repository root.')
+          data = icon.read_bytes()
+          if data[:8] != b'\x89PNG\r\n\x1a\n':
+              raise SystemExit('ERROR: assets/icon.png is not a valid PNG file.')
+          width, height = struct.unpack('>II', data[16:24])
+          print(f'Source icon dimensions: {width}x{height}')
+          if width < 1024 or height < 1024:
+              raise SystemExit('ERROR: assets/icon.png must be at least 1024x1024 pixels. Please upload a higher-resolution source icon.')
+          PY
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Generate Android launcher icons
+        run: npx capacitor-assets generate --android
+
+      - name: Sync Capacitor project
+        run: npx cap sync android
+
+      - name: Verify generated Android icons
+        run: |
+          test -d android/app/src/main/res/mipmap-anydpi-v26 || test -d android/app/src/main/res/mipmap-hdpi
+          find android/app/src/main/res -maxdepth 2 -type f \( -name '*launcher*' -o -name '*ic_launcher*' \) -print
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Health-debug-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
