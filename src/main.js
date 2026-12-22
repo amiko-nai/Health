@@ -659,7 +659,7 @@ function renderSettings() {
       <button class="action-row ${state.data.demoEnabled ? 'is-disabled-action' : ''}" type="button" data-action="export-csv" ${state.data.demoEnabled ? 'aria-disabled="true"' : ''}><span class="action-row-icon">${icon('download', 19)}</span><span><strong>Экспортировать CSV</strong><small>${state.data.demoEnabled ? 'Недоступно для выбранного профиля' : 'Сохранить фактические записи в таблицу'}</small></span>${icon('chevron', 18)}</button>
       <button class="action-row danger-action" type="button" data-action="clear-data"><span class="action-row-icon">${icon('trash', 19)}</span><span><strong>Удалить все записи</strong><small>Это действие нельзя отменить</small></span>${icon('chevron', 18)}</button>
     </section>
-    <div class="about-card"><div class="about-mark">ST</div><div><strong>Health · 0.5.8</strong><span>Дневник активности и дополнительные профили.</span></div></div>
+    <div class="about-card"><div class="about-mark">ST</div><div><strong>Health · 0.5.8</strong><span>Дневник активности и дополнительные профили.</span></div></div>}
   `;
 }
 
