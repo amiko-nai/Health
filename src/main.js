@@ -637,7 +637,6 @@ function renderStats() {
     ${state.data.demoEnabled ? `<div class="info-panel">${icon('info', 19)}<span>Статистика рассчитана по выбранному набору данных.</span></div>` : `<div class="info-panel">${icon('info', 19)}<span>Данные на этом экране собраны из записей дневника. Автоматическое чтение шагов через Health Connect будет добавлено в Android-версии.</span></div>`}
   `;
 }
-}
 
 function renderSettings() {
   const isNative = Capacitor.isNativePlatform();
