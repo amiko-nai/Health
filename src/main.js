@@ -258,7 +258,6 @@ function getManualStepsForDate(date) {
 }
 
 function getStepsSummary(date) {
-  function getStepsSummary(date) {
   if (state.data.demoEnabled) {
     const demo = getDemoDay(date);
     return { deviceSteps: null, manualSteps: 0, demoSteps: demo?.steps || 0, total: demo?.steps || 0, hasDeviceData: false, isDemo: true };
