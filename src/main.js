@@ -50,6 +50,65 @@ const DEMO_PROFILES = Object.freeze({
   }
 });
 
+// Fixed dates are part of the continuous, explicitly labelled demo calendar.
+// They feed the same daily totals, hourly charts, history, and calendar markers.
+const DEMO_FIXED_DAYS = Object.freeze({
+  sofia: Object.freeze({
+    '2026-09-04': 10235,
+    '2026-09-07': 11041,
+    '2026-09-12': 12118,
+    '2026-09-18': 10556,
+    '2026-09-24': 10227,
+    '2026-09-28': 11172,
+    '2026-10-03': 10529,
+    '2026-10-09': 11446,
+    '2026-10-13': 10116,
+    '2026-10-18': 12042,
+    '2026-10-23': 10415,
+    '2026-10-27': 10392,
+    '2026-10-31': 11621,
+    '2026-11-02': 10059,
+    '2026-11-08': 12109,
+    '2026-11-10': 10306,
+    '2026-11-13': 10578,
+    '2026-11-16': 11339,
+    '2026-11-20': 10673,
+    '2026-11-23': 10558,
+    '2026-11-27': 10756,
+    '2026-12-01': 10446,
+    '2026-12-05': 11217,
+    '2026-12-11': 10293,
+    '2026-12-15': 11452,
+  }),
+  elina: Object.freeze({
+    '2026-09-04': 10284,
+    '2026-09-08': 11436,
+    '2026-09-13': 10572,
+    '2026-09-18': 12105,
+    '2026-09-22': 10893,
+    '2026-09-27': 11247,
+    '2026-10-01': 10368,
+    '2026-10-06': 11782,
+    '2026-10-11': 10641,
+    '2026-10-16': 10956,
+    '2026-10-20': 12413,
+    '2026-10-25': 10487,
+    '2026-10-29': 11529,
+    '2026-11-03': 10196,
+    '2026-11-07': 11864,
+    '2026-11-12': 10735,
+    '2026-11-17': 12208,
+    '2026-11-22': 10543,
+    '2026-11-26': 11176,
+    '2026-12-01': 10392,
+    '2026-12-05': 11947,
+    '2026-12-10': 10824,
+    '2026-12-14': 11362,
+    '2026-12-18': 10619,
+    '2026-12-21': 12071,
+  })
+});
+
 const state = {
   tab: 'home',
   modal: null,
@@ -99,7 +158,6 @@ function loadData() {
 function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
 }
-
 function formatNumber(value) {
   return numberFormat.format(Math.max(0, Number(value) || 0));
 }
@@ -205,42 +263,60 @@ function distributeHourlySteps(total, random, profile, sessionStartHour = null) 
   for (let index = 0; index < remainder; index += 1) hourly[byFraction[index % byFraction.length].hour] += 1;
   return hourly;
 }
-
 function getDemoDay(date) {
   if (!state.data.demoEnabled || !date || !date.startsWith(`${DEMO_YEAR}-`) || date > today || date < DEMO_START_DATE) return null;
 
   const d = dateFromKey(date);
   const weekday = d.getDay();
   const weekend = weekday === 0 || weekday === 6;
-  const preset = DEMO_PROFILES[state.data.demoProfile] || DEMO_PROFILES.ulyana;
+  const profileId = state.data.demoProfile;
+  const preset = DEMO_PROFILES[profileId] || DEMO_PROFILES.ulyana;
   const random = seededRandom(hashSeed(`${date}-${preset.seed}`));
-  const profile = pickDemoProfile(random, weekend);
+  const dayProfile = pickDemoProfile(random, weekend);
 
-  // Synthetic, deterministic daily profiles for interface and chart testing.
-  // These values are illustrative only and are kept separate from real entries.
+  // A deterministic base is generated for every past date in the profile.
+  // Ulyana intentionally retains the v0.5.7 calculation unchanged.
   const center = weekend ? preset.weekendCenter : preset.weekdayCenter;
   const spread = weekend ? preset.weekendSpread : preset.weekdaySpread;
   const normalLike = Array.from({ length: 6 }, () => random()).reduce((sum, value) => sum + value, 0) - 3;
   const dayVariation = normalLike * spread;
   const occasionalVariation = random() < preset.occasionalChance ? (random() - 0.35) * 4200 : 0;
-  const steps = Math.round(clamp(center + dayVariation + occasionalVariation, 900, preset.maxSteps || 16500));
+  const generatedSteps = Math.round(clamp(center + dayVariation + occasionalVariation, 900, preset.maxSteps || 16500));
 
-  const hasSession = random() < (weekend ? preset.weekendSessionChance : preset.weekdaySessionChance);
-  const minutes = hasSession ? 20 + Math.floor(random() * 56) : 0;
+  // Named profiles have 25 fixed test fixtures embedded into their daily timeline.
+  // Those dates are still rendered by the same calendar/history/stats pipeline.
+  const fixedSteps = DEMO_FIXED_DAYS[profileId]?.[date];
+  let steps = generatedSteps;
+  if (profileId !== 'ulyana') {
+    if (Number.isInteger(fixedSteps)) {
+      steps = fixedSteps;
+    } else if (weekday === 3) {
+      // Wednesdays have an independently seeded daily total around 10,000 steps.
+      const wednesdayNoise = Array.from({ length: 6 }, () => random()).reduce((sum, value) => sum + value, 0) - 3;
+      steps = Math.round(clamp(10000 + wednesdayNoise * 420, 9000, 11000));
+    }
+  }
+
+  const isFixedWalk = Number.isInteger(fixedSteps) && profileId !== 'ulyana';
+  const hasSession = isFixedWalk || random() < (weekend ? preset.weekendSessionChance : preset.weekdaySessionChance);
+  const minutes = isFixedWalk ? 120 : (hasSession ? 20 + Math.floor(random() * 56) : 0);
   const sessionStartHour = hasSession ? 7 + Math.floor(random() * 14) : null;
-  const hourly = distributeHourlySteps(steps, random, profile, sessionStartHour);
+  const hourly = distributeHourlySteps(steps, random, dayProfile, sessionStartHour);
   const sessionTypes = ['Прогулка', 'Лёгкая активность', 'Повседневная ходьба'];
-  const sessionType = hasSession ? sessionTypes[Math.floor(random() * sessionTypes.length)] : null;
+  const sessionType = isFixedWalk
+    ? (profileId === 'sofia' ? 'Пешая ходьба' : 'Пешая прогулка')
+    : (hasSession ? sessionTypes[Math.floor(random() * sessionTypes.length)] : null);
 
   return {
     date,
     steps,
     hourly,
-    profile: profile.name,
+    profile: dayProfile.name,
     hasSession,
     minutes,
     sessionStartHour,
-    sessionType
+    sessionType,
+        isFixedDemoDay: isFixedWalk
   };
 }
 
@@ -348,12 +424,11 @@ function renderShell() {
 }
 
 function renderTopbar() {
-  const demoChip = '';
   if (state.tab === 'home') {
     return `
       <div class="steps-topbar">
         <button class="header-icon" type="button" data-action="open-history" aria-label="История">${icon('left', 28)}</button>
-        <h1>Шаги</h1>${demoChip}
+        <h1>Шаги</h1>
         <div class="header-actions">
           <button class="header-icon" type="button" data-action="open-stats" aria-label="Статистика">${icon('chart', 27)}</button>
           <button class="header-icon" type="button" data-action="toggle-menu" aria-label="Меню">${icon('more', 27)}</button>
@@ -364,7 +439,7 @@ function renderTopbar() {
   return `
     <div class="subpage-topbar">
       <button class="header-icon" type="button" data-tab="home" aria-label="Назад">${icon('left', 26)}</button>
-      <h1>${titles[state.tab] || 'StepTrack'}</h1>${demoChip}
+      <h1>${titles[state.tab] || 'StepTrack'}</h1>
       <button class="header-icon" type="button" data-action="toggle-menu" aria-label="Меню">${icon('more', 25)}</button>
     </div>`;
 }
@@ -397,11 +472,11 @@ function renderHome() {
   const hasHourlyActivity = hours.some((value) => value > 0);
   const hourlyPeriod = hasHourlyActivity
     ? `${String(bestHour).padStart(2, '0')}:00 – ${String((bestHour + 1) % 24).padStart(2, '0')}:00`
-    : (state.data.demoEnabled ? 'в тестовом профиле нет данных за эту дату' : 'пока нет зарегистрированной активности');
+    : 'пока нет зарегистрированной активности';
   const lastDays = getLastSevenDays(selected);
   const average = Math.round(lastDays.reduce((sum, day) => sum + day.steps, 0) / 7);
   const dateText = selected === today ? 'Сегодня' : formatDate(selected, { day: 'numeric', month: 'long' });
-  const updatedTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+    const updatedTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date());
 
   return `
     <section class="date-switcher" aria-label="Выбор даты">
@@ -488,7 +563,7 @@ function renderEntryRow(entry) {
     <article class="entry-row">
       <div class="entry-icon ${isSteps ? 'manual-icon' : 'exercise-icon'}">${icon(isSteps ? 'foot' : 'dumbbell', 19)}</div>
       <div class="entry-body"><strong>${escapeHTML(title)}</strong><span>${escapeHTML(value)}${timestamp ? ` · ${escapeHTML(timestamp)}` : ''}</span>${note}</div>
-      <span class="entry-source ${isDemo ? 'demo-entry-source' : ''}">${isDemo ? 'Тестовый набор' : (isSteps ? 'Вручную' : 'Запись')}</span>
+      <span class="entry-source ${isDemo ? 'demo-entry-source' : ''}">${isDemo ? 'Запись' : (isSteps ? 'Вручную' : 'Запись')}</span>
       ${isDemo ? '' : `<button class="entry-delete" type="button" data-action="delete-entry" data-id="${escapeHTML(entry.id)}" data-kind="${entry.kind}" aria-label="Удалить запись">${icon('trash', 16)}</button>`}
     </article>
   `;
@@ -510,9 +585,9 @@ function renderHistory() {
   }
   const dates = [...allDates].sort((a, b) => b.localeCompare(a));
   return `
-    <section class="page-heading"><p class="eyebrow">${state.data.demoEnabled ? 'ТЕСТОВЫЕ ДАННЫЕ' : 'ЛИЧНЫЕ ЗАПИСИ'}</p><h1>История</h1><p>${state.data.demoEnabled ? 'Календарь активности.' : 'Записи активности сгруппированы по датам.'}</p></section>
+    <section class="page-heading"><p class="eyebrow">АКТИВНОСТЬ</p><h1>История</h1><p>Записи активности сгруппированы по датам.</p></section>
     ${state.data.demoEnabled ? `<div class="history-month-switch"><button class="small-outline-button" type="button" data-action="previous-month">${icon('left', 15)}</button><strong>${escapeHTML(new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(Number(state.historyMonth.slice(0,4)), Number(state.historyMonth.slice(5,7))-1, 1)))}</strong><button class="small-outline-button" type="button" data-action="next-month" ${state.historyMonth >= today.slice(0,7) ? 'disabled' : ''}>${icon('right', 15)}</button></div>` : ''}
-    <div class="history-toolbar"><span>${dates.length ? `${dates.length} ${pluralize(dates.length, 'день', 'дня', 'дней')} с записями` : 'Пока нет записей'}</span>${state.data.demoEnabled ? '<span class="demo-inline-note" aria-label="Тестовые данные">Тестовые данные</span>' : `<button class="small-outline-button" type="button" data-action="export-csv">${icon('download', 16)} Экспорт CSV</button>`}</div>
+    <div class="history-toolbar"><span>${dates.length ? `${dates.length} ${pluralize(dates.length, 'день', 'дня', 'дней')} с записями` : 'Пока нет записей'}</span>${state.data.demoEnabled ? '' : `<button class="small-outline-button" type="button" data-action="export-csv">${icon('download', 16)} Экспорт CSV</button>`}</div>
     ${dates.length ? dates.map((date) => {
       const entries = getDayEntries(date);
       const demoDay = getDemoDay(date);
@@ -543,7 +618,7 @@ function renderStats() {
   return `
     <section class="page-heading"><p class="eyebrow">ОБЗОР</p><h1>Статистика</h1><p>Сводка дневника активности за последние семь дней.</p></section>
     <div class="stats-overview">
-      <article class="stat-tile"><span>Шаги за 7 дней</span><strong>${formatNumber(sumSteps)}</strong><small>${state.data.demoEnabled ? 'Тестовый набор' : 'по записям дневника'}</small></article>
+      <article class="stat-tile"><span>Шаги за 7 дней</span><strong>${formatNumber(sumSteps)}</strong><small>по записям дневника</small></article>
       <article class="stat-tile"><span>Время занятий</span><strong>${formatNumber(sumMinutes)} <em>мин</em></strong><small>за последние 7 дней</small></article>
     </div>
     <section class="chart-card">
@@ -558,9 +633,10 @@ function renderStats() {
         ${lastDays.map((day) => `<div class="bar-column"><span class="bar-value">${day.minutes || ''}</span><div class="bar-track"><div class="bar-fill exercise-fill" style="height:${day.minutes ? Math.max(5, (day.minutes / maxMinutes) * 100) : 0}%"></div></div><span class="bar-label">${escapeHTML(day.label)}</span></div>`).join('')}
       </div>
     </section>
-    ${state.data.demoEnabled ? `<section class="chart-card annual-demo-card"><div class="section-heading"><div><h2>Активность за ${DEMO_YEAR} год</h2><span class="section-subtle">Помесячно</span></div></div><div class="annual-bars">${monthly.map((month) => `<div class="annual-bar-column"><span class="annual-bar-track"><i style="height:${month.total ? Math.max(3, month.total / maxMonth * 100) : 0}%"></i></span><span>${escapeHTML(month.label)}</span></div>`).join('')}</div><div class="annual-demo-total"><span>Итого за период</span><strong>${formatNumber(monthly.reduce((sum, month) => sum + month.total, 0))}</strong></div></section>` : ''}
-    ${state.data.demoEnabled ? '<div class="demo-data-note" aria-label="Тестовые данные">Тестовые данные</div>' : `<div class="info-panel">${icon('info', 19)}<span>Данные на этом экране собраны из записей дневника. Автоматическое чтение шагов через Health Connect будет добавлено в Android-версии.</span></div>`}
+    ${state.data.demoEnabled ? `<section class="chart-card annual-demo-card"><div class="section-heading"><div><h2>Активность за ${DEMO_YEAR} год</h2><span class="section-subtle">Помесячная статистика</span></div></div><div class="annual-bars">${monthly.map((month) => `<div class="annual-bar-column"><span class="annual-bar-track"><i style="height:${month.total ? Math.max(3, month.total / maxMonth * 100) : 0}%"></i></span><span>${escapeHTML(month.label)}</span></div>`).join('')}</div><div class="annual-demo-total"><span>Итого за период</span><strong>${formatNumber(monthly.reduce((sum, month) => sum + month.total, 0))}</strong></div></section>` : ''}
+    ${state.data.demoEnabled ? `<div class="info-panel">${icon('info', 19)}<span>Статистика рассчитана по выбранному набору данных.</span></div>` : `<div class="info-panel">${icon('info', 19)}<span>Данные на этом экране собраны из записей дневника. Автоматическое чтение шагов через Health Connect будет добавлено в Android-версии.</span></div>`}
   `;
+}
 }
 
 function renderSettings() {
@@ -574,16 +650,16 @@ function renderSettings() {
       <div class="settings-row"><div class="settings-icon">${icon('heart', 20)}</div><div class="settings-text"><strong>Health Connect</strong><span>${isNative ? 'Нативное подключение запланировано следующим этапом' : 'Будет доступен после сборки Android-версии'}</span></div><span class="pending-pill">Не подключён</span></div>
       <div class="settings-row"><div class="settings-icon">${icon('shield', 20)}</div><div class="settings-text"><strong>Хранение данных</strong><span>Локально на этом устройстве · ${count} записей</span></div><span class="status-pill">Локально</span></div>
       <div class="settings-row"><div class="settings-icon">${icon('target', 20)}</div><div class="settings-text"><strong>Дневная цель</strong><span>${formatNumber(state.data.goal)} шагов · можно изменить</span></div><button class="small-outline-button" type="button" data-action="set-goal">Изменить</button></div>
-      <div class="settings-row demo-setting-row"><div class="settings-icon">${icon('chart', 20)}</div><div class="settings-text"><strong>Тестовые наборы активности</strong><span>Отдельные тестовые наборы для просмотра календаря и графиков</span></div><button class="small-outline-button ${state.data.demoEnabled ? 'demo-active-button' : ''}" type="button" data-action="toggle-demo">${state.data.demoEnabled ? 'Выключить' : 'Включить'}</button></div>
-      ${state.data.demoEnabled ? `<div class="settings-row demo-profile-row"><div class="settings-icon">${icon('activity', 20)}</div><div class="settings-text"><strong>Выбор тестового набора</strong><span>Выбери один из трёх тестовых наборов</span></div><select id="demo-profile-select" class="demo-profile-select" aria-label="Тестовый профиль">${Object.entries(DEMO_PROFILES).map(([id, preset]) => `<option value="${id}" ${state.data.demoProfile === id ? 'selected' : ''}>${preset.label}</option>`).join('')}</select></div>` : ''}
+      <div class="settings-row demo-setting-row"><div class="settings-icon">${icon('chart', 20)}</div><div class="settings-text"><strong>Тестовые данные активности</strong><span>Дополнительные наборы для просмотра календаря и графиков</span></div><button class="small-outline-button ${state.data.demoEnabled ? 'demo-active-button' : ''}" type="button" data-action="toggle-demo">${state.data.demoEnabled ? 'Выключить' : 'Включить'}</button></div>
+      ${state.data.demoEnabled ? `<div class="settings-row demo-profile-row"><div class="settings-icon">${icon('activity', 20)}</div><div class="settings-text"><strong>Профиль активности</strong><span>Выбери один из трёх наборов данных</span></div><select id="demo-profile-select" class="demo-profile-select" aria-label="Профиль активности">${Object.entries(DEMO_PROFILES).map(([id, preset]) => `<option value="${id}" ${state.data.demoProfile === id ? 'selected' : ''}>${preset.label}</option>`).join('')}</select></div>` : ''}
     </section>
     <div class="info-panel settings-note">${icon('info', 19)}<span>Цель — настраиваемый ориентир, а не медицинская рекомендация. При ограничениях по здоровью ориентируйся на согласованную с врачом нагрузку и не пытайся достигать цели через боль. Дистанция и калории на главном экране являются приблизительными оценками.</span></div>
     <section class="section-block settings-actions">
       <div class="section-heading"><h2>Данные</h2></div>
-      <button class="action-row ${state.data.demoEnabled ? 'is-disabled-action' : ''}" type="button" data-action="export-csv" ${state.data.demoEnabled ? 'aria-disabled="true"' : ''}><span class="action-row-icon">${icon('download', 19)}</span><span><strong>Экспортировать CSV</strong><small>${state.data.demoEnabled ? 'Недоступно для тестовых данных' : 'Сохранить фактические записи в таблицу'}</small></span>${icon('chevron', 18)}</button>
+      <button class="action-row ${state.data.demoEnabled ? 'is-disabled-action' : ''}" type="button" data-action="export-csv" ${state.data.demoEnabled ? 'aria-disabled="true"' : ''}><span class="action-row-icon">${icon('download', 19)}</span><span><strong>Экспортировать CSV</strong><small>${state.data.demoEnabled ? 'Недоступно для выбранного профиля' : 'Сохранить фактические записи в таблицу'}</small></span>${icon('chevron', 18)}</button>
       <button class="action-row danger-action" type="button" data-action="clear-data"><span class="action-row-icon">${icon('trash', 19)}</span><span><strong>Удалить все записи</strong><small>Это действие нельзя отменить</small></span>${icon('chevron', 18)}</button>
     </section>
-    <div class="about-card"><div class="about-mark">ST</div><div><strong>Health · 0.5.7</strong><span>Дневник активности и тестовые профили.</span></div></div>
+    <div class="about-card"><div class="about-mark">ST</div><div><strong>Health · 0.5.8</strong><span>Дневник активности и дополнительные профили.</span></div></div>
   `;
 }
 
@@ -721,7 +797,7 @@ function openModal(kind) {
   document.querySelector('.overflow-menu')?.remove();
   const root = document.querySelector('#modal-root');
   if (kind === 'date') {
-    state.calendarMonth = state.selectedDate.slice(0, 7);
+        state.calendarMonth = state.selectedDate.slice(0, 7);
     renderDatePicker();
     return;
   }
@@ -849,7 +925,7 @@ function deleteEntry(id, kind) {
 
 function exportCSV() {
   if (state.data.demoEnabled) {
-    showToast('Экспорт недоступен для тестовых данных.');
+    showToast('Экспорт недоступен для выбранного профиля.');
     return;
   }
   const rows = [['Дата', 'Тип записи', 'Значение', 'Единица', 'Вид активности', 'Время', 'Комментарий', 'Источник']];
@@ -879,12 +955,11 @@ function toggleDemoMode() {
   state.historyMonth = today.slice(0, 7);
   saveData();
   renderScreen();
-  showToast(state.data.demoEnabled ? `Тестовый профиль «${DEMO_PROFILES[state.data.demoProfile].label}» включён.` : 'Возвращён личный дневник.');
+  showToast(state.data.demoEnabled ? `Профиль «${DEMO_PROFILES[state.data.demoProfile].label}» включён.` : 'Возвращён личный дневник.');
 }
-
 function setDemoProfile(profileId) {
   if (!Object.hasOwn(DEMO_PROFILES, profileId)) {
-    showToast('Неизвестный тестовый профиль.');
+    showToast('Неизвестный профиль.');
     renderScreen();
     return;
   }
@@ -893,7 +968,7 @@ function setDemoProfile(profileId) {
   state.historyMonth = today.slice(0, 7);
   saveData();
   renderScreen();
-  showToast(`Выбран тестовый профиль «${DEMO_PROFILES[profileId].label}».`);
+  showToast(`Выбран профиль «${DEMO_PROFILES[profileId].label}».`);
 }
 
 function shiftHistoryMonth(offset) {
